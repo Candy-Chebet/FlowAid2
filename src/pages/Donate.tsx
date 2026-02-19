@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Heart, Search, User, UserX, Loader2, Filter, Wallet, School } from "lucide-react";
+import { Heart, Search, User, UserX, Loader2, Filter, Wallet, School, Copy, CheckCircle2, ArrowRight, Bitcoin } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ProjectCard from "@/components/ProjectCard";
@@ -36,6 +36,8 @@ interface SchoolOption {
   location: string | null;
 }
 
+type DonationStep = "details" | "success";
+
 const Donate = () => {
   const [searchParams] = useSearchParams();
   const [products, setProducts] = useState<Product[]>([]);
@@ -47,19 +49,24 @@ const Donate = () => {
   const [customAmount, setCustomAmount] = useState("");
   const [donationType, setDonationType] = useState<"registered" | "anonymous">("anonymous");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [userId, setUserId] = useState<string | null>(null);
-  const [userEmail, setUserEmail] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState(searchParams.get("q") || "");
   const [selectedSchoolId, setSelectedSchoolId] = useState<string | null>(searchParams.get("school"));
   const [selectedSchoolName, setSelectedSchoolName] = useState<string | null>(null);
   const [allSchools, setAllSchools] = useState<SchoolOption[]>([]);
   const [modalSchoolId, setModalSchoolId] = useState<string | null>(null);
-  
+  const [donationStep, setDonationStep] = useState<DonationStep>("details");
+  const [donationResult, setDonationResult] = useState<{
+    donationId: string;
+    schoolWalletAddress: string | null;
+    transferStatus: string;
+    message: string;
+  } | null>(null);
+  const [copied, setCopied] = useState(false);
+
   // Anonymous donor fields
   const [anonEmail, setAnonEmail] = useState("");
   const [anonName, setAnonName] = useState("");
-  
-  
+
   const { toast } = useToast();
 
   useEffect(() => {
@@ -68,12 +75,9 @@ const Donate = () => {
     fetchProducts(schoolId);
     fetchAllSchools();
     checkAuth();
-    
-    // Check if a specific product was requested
+
     const productId = searchParams.get("product");
-    if (productId) {
-      fetchProductById(productId);
-    }
+    if (productId) fetchProductById(productId);
   }, [searchParams]);
 
   const fetchAllSchools = async () => {
@@ -91,7 +95,6 @@ const Donate = () => {
       .select("*, schools(name, location, students_count)")
       .eq("id", id)
       .single();
-    
     if (data) {
       setSelectedProduct(data);
       setShowDonationModal(true);
@@ -102,8 +105,6 @@ const Donate = () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (user) {
       setIsAuthenticated(true);
-      setUserId(user.id);
-      setUserEmail(user.email || null);
       setDonationType("registered");
     }
   };
@@ -115,30 +116,19 @@ const Donate = () => {
       .eq("category", "sanitary_pads")
       .order("is_featured", { ascending: false });
 
-    // Filter by school if specified
     if (schoolId) {
       query = query.eq("school_id", schoolId);
-      
-      // Fetch school name
       const { data: school } = await supabase
         .from("schools")
         .select("name")
         .eq("id", schoolId)
         .single();
-      
-      if (school) {
-        setSelectedSchoolName(school.name);
-      }
+      if (school) setSelectedSchoolName(school.name);
     }
 
     const { data, error } = await query;
-
     if (error) {
-      toast({
-        title: "Error",
-        description: "Failed to load products",
-        variant: "destructive",
-      });
+      toast({ title: "Error", description: "Failed to load products", variant: "destructive" });
     } else {
       setProducts(data || []);
     }
@@ -150,55 +140,38 @@ const Donate = () => {
     setQuantity(1);
     setCustomAmount("");
     setModalSchoolId(product.school_id || product.schools?.id || null);
+    setDonationStep("details");
+    setDonationResult(null);
     setShowDonationModal(true);
   };
 
+  const totalAmount = customAmount
+    ? parseFloat(customAmount) || 0
+    : (selectedProduct?.price || 0) * quantity;
+
+  const copyWallet = async (address: string) => {
+    await navigator.clipboard.writeText(address);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
 
   const processDonation = async () => {
     if (!selectedProduct) return;
 
-    // For anonymous donations, require email
     if (donationType === "anonymous" && !anonEmail) {
-      toast({
-        title: "Email Required",
-        description: "Please provide an email for donation confirmation",
-        variant: "destructive",
-      });
+      toast({ title: "Email Required", description: "Please provide an email for donation confirmation", variant: "destructive" });
       return;
     }
-
-    // For registered donations, require login
     if (donationType === "registered" && !isAuthenticated) {
-      toast({
-        title: "Login Required",
-        description: "Please log in to donate with your account",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (donationType === "anonymous" && !anonEmail) {
-      toast({
-        title: "Email Required",
-        description: "Please provide an email for donation confirmation",
-        variant: "destructive",
-      });
+      toast({ title: "Login Required", description: "Please log in to donate with your account", variant: "destructive" });
       return;
     }
 
     setProcessing(true);
-
     try {
-      const amount = customAmount 
-        ? parseFloat(customAmount) 
-        : selectedProduct.price * quantity;
-
+      const amount = totalAmount;
       if (amount <= 0 || isNaN(amount)) {
-        toast({
-          title: "Invalid Amount",
-          description: "Please enter a valid donation amount",
-          variant: "destructive",
-        });
+        toast({ title: "Invalid Amount", description: "Please enter a valid donation amount", variant: "destructive" });
         setProcessing(false);
         return;
       }
@@ -206,8 +179,8 @@ const Donate = () => {
       const { data, error } = await supabase.functions.invoke("process-donation", {
         body: {
           productId: selectedProduct.id,
-          amount: amount,
-          quantity: quantity,
+          amount,
+          quantity,
           schoolId: modalSchoolId || selectedProduct.school_id,
           isAnonymous: donationType === "anonymous",
           anonymousEmail: donationType === "anonymous" ? anonEmail : undefined,
@@ -217,24 +190,20 @@ const Donate = () => {
 
       if (error) throw error;
 
-      toast({
-        title: "Donation Initiated!",
-        description: `Processing your donation of $${amount.toFixed(2)}`,
+      setDonationResult({
+        donationId: data.donationId,
+        schoolWalletAddress: data.schoolWalletAddress,
+        transferStatus: data.transferStatus,
+        message: data.message,
       });
+      setDonationStep("success");
 
-      setShowDonationModal(false);
-      setAnonEmail("");
-      setAnonName("");
-
-      if (data?.paymentUrl) {
-        window.open(data.paymentUrl, "_blank");
-      }
+      toast({
+        title: data.transferStatus === "completed" ? "Donation Sent! 🎉" : "Donation Recorded!",
+        description: data.message,
+      });
     } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to process donation",
-        variant: "destructive",
-      });
+      toast({ title: "Error", description: error.message || "Failed to process donation", variant: "destructive" });
     } finally {
       setProcessing(false);
     }
@@ -248,6 +217,14 @@ const Donate = () => {
       : true
   );
 
+  const closeModal = () => {
+    setShowDonationModal(false);
+    setDonationStep("details");
+    setDonationResult(null);
+    setAnonEmail("");
+    setAnonName("");
+  };
+
   return (
     <div className="min-h-screen">
       <Navbar />
@@ -259,16 +236,13 @@ const Donate = () => {
             {selectedSchoolName ? `${selectedSchoolName}'s Store` : "Donate Sanitary Pads"}
           </h1>
           <p className="text-xl text-white/90 max-w-2xl mx-auto">
-            {selectedSchoolName 
+            {selectedSchoolName
               ? `Support ${selectedSchoolName} by donating essential hygiene products.`
               : "Help provide essential hygiene products to girls in schools. Every donation keeps a girl in school."}
           </p>
           {selectedSchoolId && (
-            <Button 
-              variant="outline" 
-              className="mt-4 border-white text-white hover:bg-white/10"
-              onClick={() => window.location.href = "/donate"}
-            >
+            <Button variant="outline" className="mt-4 border-white text-white hover:bg-white/10"
+              onClick={() => window.location.href = "/donate"}>
               View All Schools
             </Button>
           )}
@@ -338,23 +312,78 @@ const Donate = () => {
       </section>
 
       {/* Donation Modal */}
-      <Dialog open={showDonationModal} onOpenChange={setShowDonationModal}>
+      <Dialog open={showDonationModal} onOpenChange={closeModal}>
         <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="text-2xl">Complete Your Donation</DialogTitle>
+            <DialogTitle className="text-2xl">
+              {donationStep === "success" ? "Donation Complete! 🎉" : "Complete Your Donation"}
+            </DialogTitle>
             <DialogDescription>
-              {selectedProduct && `Supporting: ${selectedProduct.name}`}
+              {selectedProduct && donationStep !== "success" && `Supporting: ${selectedProduct.name}`}
             </DialogDescription>
           </DialogHeader>
-          
-          {selectedProduct && (
+
+          {/* SUCCESS STEP */}
+          {donationStep === "success" && donationResult && (
             <div className="space-y-6 py-4">
+              <div className="text-center">
+                <CheckCircle2 className="w-16 h-16 mx-auto text-green-500 mb-4" />
+                <p className="text-lg font-semibold">{donationResult.message}</p>
+              </div>
+
+              {donationResult.transferStatus === "manual_required" && donationResult.schoolWalletAddress && (
+                <div className="p-4 rounded-lg border-2 border-primary/30 bg-primary/5 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Bitcoin className="w-5 h-5 text-primary" />
+                    <h4 className="font-semibold">Send to School's Bitnob Wallet</h4>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    Open your Bitnob app and send to this wallet address:
+                  </p>
+                  <div className="flex items-center gap-2 p-3 rounded-md bg-background border">
+                    <code className="flex-1 text-sm font-mono break-all">
+                      {donationResult.schoolWalletAddress}
+                    </code>
+                    <Button size="icon" variant="ghost" onClick={() => copyWallet(donationResult.schoolWalletAddress!)}>
+                      {copied ? <CheckCircle2 className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Reference your donation ID: <strong>{donationResult.donationId}</strong>
+                  </p>
+                </div>
+              )}
+
+              {donationResult.transferStatus === "completed" && (
+                <div className="p-4 rounded-lg bg-green-50 border border-green-200 text-center">
+                  <p className="text-green-700 font-medium">
+                    Transfer automatically completed via Bitnob wallet!
+                  </p>
+                </div>
+              )}
+
+              <Button className="w-full btn-primary" onClick={closeModal}>Done</Button>
+            </div>
+          )}
+
+          {/* DONATION DETAILS STEP */}
+          {donationStep === "details" && selectedProduct && (
+            <div className="space-y-6 py-4">
+              {/* How it works banner */}
+              <div className="p-3 rounded-lg bg-blue-50 border border-blue-200">
+                <div className="flex items-start gap-2">
+                  <Bitcoin className="w-5 h-5 text-blue-600 mt-0.5 shrink-0" />
+                  <div className="text-sm text-blue-800">
+                    <p className="font-semibold mb-1">Powered by Bitnob Wallets</p>
+                    <p>Donations go directly from your Bitnob wallet to the school's wallet. No middlemen.</p>
+                  </div>
+                </div>
+              </div>
+
               {/* Product Info */}
               <div className="p-4 rounded-lg bg-primary/5 border border-primary/20">
                 <h3 className="font-semibold text-lg">{selectedProduct.name}</h3>
-                <p className="text-primary font-bold mt-1">
-                  ${selectedProduct.price.toFixed(2)} per pack
-                </p>
+                <p className="text-primary font-bold mt-1">${selectedProduct.price.toFixed(2)} per pack</p>
               </div>
 
               {/* School Selection */}
@@ -363,10 +392,7 @@ const Donate = () => {
                   <School className="w-4 h-4" />
                   Select School to Receive Donation *
                 </Label>
-                <Select
-                  value={modalSchoolId || ""}
-                  onValueChange={(value) => setModalSchoolId(value)}
-                >
+                <Select value={modalSchoolId || ""} onValueChange={(value) => setModalSchoolId(value)}>
                   <SelectTrigger>
                     <SelectValue placeholder="Choose a school..." />
                   </SelectTrigger>
@@ -378,54 +404,37 @@ const Donate = () => {
                     ))}
                   </SelectContent>
                 </Select>
-                {allSchools.length === 0 && (
-                  <p className="text-xs text-muted-foreground">No schools registered yet.</p>
-                )}
               </div>
 
               {/* Donation Type */}
               <Tabs value={donationType} onValueChange={(v) => setDonationType(v as "registered" | "anonymous")}>
                 <TabsList className="grid w-full grid-cols-2">
                   <TabsTrigger value="anonymous" className="flex items-center gap-2">
-                    <UserX className="w-4 h-4" />
-                    Anonymous
+                    <UserX className="w-4 h-4" /> Anonymous
                   </TabsTrigger>
                   <TabsTrigger value="registered" className="flex items-center gap-2">
-                    <User className="w-4 h-4" />
-                    With Account
+                    <User className="w-4 h-4" /> With Account
                   </TabsTrigger>
                 </TabsList>
-                
+
                 <TabsContent value="anonymous" className="space-y-4 mt-4">
                   <div className="p-4 rounded-lg bg-muted/50 border">
                     <p className="text-sm text-muted-foreground mb-4">
-                      Donate without creating an account. Just provide your email for the receipt.
+                      Donate without creating an account. You'll send funds via Bitnob to the school's wallet.
                     </p>
                     <div className="space-y-3">
                       <div className="space-y-2">
                         <Label htmlFor="anon-name">Name (Optional)</Label>
-                        <Input
-                          id="anon-name"
-                          placeholder="Your name"
-                          value={anonName}
-                          onChange={(e) => setAnonName(e.target.value)}
-                        />
+                        <Input id="anon-name" placeholder="Your name" value={anonName} onChange={(e) => setAnonName(e.target.value)} />
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="anon-email">Email *</Label>
-                        <Input
-                          id="anon-email"
-                          type="email"
-                          placeholder="your@email.com"
-                          value={anonEmail}
-                          onChange={(e) => setAnonEmail(e.target.value)}
-                          required
-                        />
+                        <Input id="anon-email" type="email" placeholder="your@email.com" value={anonEmail} onChange={(e) => setAnonEmail(e.target.value)} required />
                       </div>
                     </div>
                   </div>
                 </TabsContent>
-                
+
                 <TabsContent value="registered" className="mt-4">
                   {isAuthenticated ? (
                     <div className="p-4 rounded-lg bg-success/10 border border-success/20">
@@ -434,18 +443,13 @@ const Donate = () => {
                         <span className="font-medium text-success">Logged in</span>
                       </div>
                       <p className="text-sm text-muted-foreground mt-1">
-                        Your donation will be linked to your account
+                        Your donation will be linked to your account. A Bitnob wallet will be set up for you automatically.
                       </p>
                     </div>
                   ) : (
                     <div className="p-4 rounded-lg bg-muted/50 border text-center">
-                      <p className="text-sm text-muted-foreground mb-3">
-                        Log in to track your donations and impact
-                      </p>
-                      <Button 
-                        variant="outline" 
-                        onClick={() => window.location.href = "/auth?type=donor"}
-                      >
+                      <p className="text-sm text-muted-foreground mb-3">Log in to track your donations and impact</p>
+                      <Button variant="outline" onClick={() => window.location.href = "/auth?type=donor"}>
                         Log In / Sign Up
                       </Button>
                     </div>
@@ -474,15 +478,12 @@ const Donate = () => {
 
               {/* Divider */}
               <div className="relative">
-                <div className="absolute inset-0 flex items-center">
-                  <span className="w-full border-t" />
-                </div>
+                <div className="absolute inset-0 flex items-center"><span className="w-full border-t" /></div>
                 <div className="relative flex justify-center text-xs uppercase">
                   <span className="bg-background px-2 text-muted-foreground">Or custom amount</span>
                 </div>
               </div>
 
-              {/* Custom Amount */}
               <div className="space-y-2">
                 <Label htmlFor="custom-amount">Custom Amount (USD)</Label>
                 <Input
@@ -500,44 +501,35 @@ const Donate = () => {
               <div className="p-4 rounded-lg gradient-coral text-white">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold">Total Donation:</span>
-                  <span className="text-3xl font-extrabold">
-                    ${customAmount 
-                      ? parseFloat(customAmount || "0").toFixed(2) 
-                      : (selectedProduct.price * quantity).toFixed(2)}
-                  </span>
+                  <span className="text-3xl font-extrabold">${totalAmount.toFixed(2)}</span>
                 </div>
+                <p className="text-white/80 text-sm mt-1">Sent via Bitnob wallet → School wallet</p>
               </div>
 
               {/* Actions */}
               <div className="flex gap-3">
-                <Button
-                  variant="outline"
-                  className="flex-1"
-                  onClick={() => setShowDonationModal(false)}
-                  disabled={processing}
-                >
+                <Button variant="outline" className="flex-1" onClick={closeModal} disabled={processing}>
                   Cancel
                 </Button>
                 <Button
                   onClick={processDonation}
-                  disabled={processing || (donationType === "anonymous" && !anonEmail) || (donationType === "registered" && !isAuthenticated)}
+                  disabled={
+                    processing ||
+                    (donationType === "anonymous" && !anonEmail) ||
+                    (donationType === "registered" && !isAuthenticated) ||
+                    !modalSchoolId
+                  }
                   className="flex-1 btn-primary"
                 >
                   {processing ? (
-                    <>
-                      <Loader2 className="mr-2 w-4 h-4 animate-spin" />
-                      Processing...
-                    </>
+                    <><Loader2 className="mr-2 w-4 h-4 animate-spin" /> Processing...</>
                   ) : (
-                    <>
-                      <Wallet className="mr-2 w-4 h-4" />
-                      Donate Now
-                    </>
+                    <><Wallet className="mr-2 w-4 h-4" /> Send Donation <ArrowRight className="ml-1 w-4 h-4" /></>
                   )}
                 </Button>
               </div>
               <p className="text-xs text-center text-muted-foreground">
-                Pay securely with Bitnob virtual card
+                Powered by Bitnob wallet-to-wallet transfers
               </p>
             </div>
           )}

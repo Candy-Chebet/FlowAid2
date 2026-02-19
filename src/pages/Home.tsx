@@ -128,16 +128,14 @@ const Home = () => {
           {/* Content Side */}
           <div className="gradient-hero flex items-center">
             <div className="px-8 lg:px-16 py-20 max-w-2xl">
-              <div className="inline-flex items-center gap-2 bg-white/20 text-white px-4 py-2 rounded-full text-sm font-medium mb-4">
-                🇰🇪 Proudly Kenyan
-              </div>
+             
               <h1 className="text-4xl md:text-5xl lg:text-6xl font-extrabold text-white mb-6 leading-tight">
-                Empower Kenyan girls.
+                Empower African girls.
                 <br />
                 <span className="text-secondary">Keep them in school.</span>
               </h1>
               <p className="text-xl text-white/90 mb-8 leading-relaxed">
-                Millions of Kenyan girls miss school every month due to lack of sanitary pads. 
+                Millions of African girls miss school every month due to lack of sanitary pads. 
                 Support a school in your community so every girl has the supplies to succeed.
               </p>
               <Link to="/donate">
@@ -148,7 +146,7 @@ const Home = () => {
               </Link>
               <p className="text-white/70 text-sm mt-6 flex items-center gap-2">
                 <CheckCircle className="w-4 h-4 text-white" />
-                100% of donations go directly to Kenyan schools
+                Donations go directly to African schools
               </p>
             </div>
           </div>
@@ -198,7 +196,7 @@ const Home = () => {
               <div className="text-4xl font-extrabold text-accent mb-2">
                 {stats.totalSchools}
               </div>
-              <p className="text-muted-foreground">Kenyan Schools</p>
+              <p className="text-muted-foreground">African Schools</p>
             </div>
             <div className="text-center">
               <div className="text-4xl font-extrabold text-primary mb-2">
@@ -221,7 +219,7 @@ const Home = () => {
         <div className="container mx-auto px-4">
           <div className="flex items-center justify-between mb-12">
             <div>
-              <h2 className="text-4xl font-extrabold text-primary mb-2">Kenyan Schools</h2>
+              <h2 className="text-4xl font-extrabold text-primary mb-2">African Schools</h2>
               <p className="text-muted-foreground">Support schools directly through their stores</p>
             </div>
             <div className="flex gap-3">
@@ -262,7 +260,7 @@ const Home = () => {
                       </h3>
                       <p className="text-sm text-muted-foreground flex items-center gap-1 mb-3">
                         <MapPin className="w-3 h-3" />
-                        {school.location || "Kenya"}
+                        {school.location || "Africa"}
                       </p>
                       <div className="flex items-center justify-between text-sm">
                         <span className="text-muted-foreground">
@@ -284,7 +282,7 @@ const Home = () => {
               <School className="w-16 h-16 mx-auto text-primary/50 mb-4" />
               <h3 className="text-xl font-bold mb-2">No schools registered yet</h3>
               <p className="text-muted-foreground mb-6">
-                Be the first to register your Kenyan school!
+                Be the first to register your African school!
               </p>
               <Link to="/register-school">
                 <Button className="btn-primary">
@@ -320,8 +318,8 @@ const Home = () => {
                   id={product.id}
                   title={product.name}
                   description={product.description || "Help provide sanitary supplies to girls in need."}
-                  schoolName={product.schools?.name || "Kenyan School"}
-                  location={product.schools?.location || "Kenya"}
+                  schoolName={product.schools?.name || "African School"}
+                  location={product.schools?.location || "Africa"}
                   imageUrl={product.image_url}
                   amountNeeded={product.price * (product.stock || 100)}
                   amountRaised={product.price * Math.floor((product.stock || 100) * 0.3)}
@@ -370,8 +368,8 @@ const Home = () => {
               Donate Sanitary Pads
             </h2>
             <p className="text-xl text-white/90 mb-8 leading-relaxed">
-              In Kenya, 65% of women and girls cannot afford sanitary pads. Many girls miss up to 20% of school days. 
-              Your donation provides dignity, health, and education to Kenyan girls who need it most.
+              In Africa, 65% of women and girls cannot afford sanitary pads. Many girls miss up to 20% of school days. 
+              Your donation provides dignity, health, and education to African girls who need it most.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Link to="/donate">
@@ -399,7 +397,7 @@ const Home = () => {
               {
                 icon: Search,
                 title: "Find a School",
-                description: "Browse Kenyan schools and their stores for sanitary supplies needed.",
+                description: "Browse African schools and their stores for sanitary supplies needed.",
               },
               {
                 icon: Heart,
@@ -414,7 +412,7 @@ const Home = () => {
               {
                 icon: Users,
                 title: "Track Your Impact",
-                description: "See real-time updates on how your donation helps Kenyan girls.",
+                description: "See real-time updates on how your donation helps African girls.",
               },
             ].map((step, i) => (
               <div key={i} className="text-center">
@@ -435,11 +433,11 @@ const Home = () => {
           <div className="grid lg:grid-cols-2 gap-12 items-center">
             <div>
               <h2 className="text-4xl font-extrabold mb-6 text-primary">
-                Are you a school in Kenya?
+                Are you a school in Africa?
               </h2>
               <p className="text-xl text-muted-foreground mb-8">
                 Register your school to create a store and receive donations of sanitary pads and other essential supplies. 
-                Join our network of Kenyan schools empowering girls through education.
+                Join our network of African schools empowering girls through education.
               </p>
               <div className="flex items-center gap-4 mb-6 text-sm text-muted-foreground">
                 <span className="flex items-center gap-2">
@@ -466,7 +464,7 @@ const Home = () => {
               <div className="rounded-2xl overflow-hidden shadow-lg">
                 <img
                   src={kenyaSchool3}
-                  alt="Kenyan students in classroom"
+                  alt="African students in classroom"
                   className="w-full h-80 object-cover"
                 />
               </div>
